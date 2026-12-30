@@ -1,0 +1,19 @@
+# Changelog
+
+## 0.1.0
+
+- 104 foods with rounded values and normal portions, to change or extend.
+- Meals from spoken words, with shares, a size and a time.
+- A usual day to compare with: times, amounts, protein, and calories above or below maintenance.
+- A score out of 100 for each meal.
+- Walks, turned into steps and calories.
+- A page with today's meals, a plate with borders to pull, four quadrants, a first start, settings and a test lab.
+- One tap repeats a usual meal, and every change can be undone for six seconds.
+- Everything in 3D, in a mad chemist's kitchen: the plate is a fried egg with the foods in its iris, the panes are glass, and gauges show the score. Without WebGL the page stays flat.
+- Every food has a power. Foods react in a flask, and a lab book collects 71 reactions.
+- An Android app with a bubble that shows the protein left, dictation on the device, and a reminder at each usual meal.
+- A meal counts as eaten even before weight and height are entered.
+- Eyeballs: usual meals fill a jar, with a multiplier for meals in a row, lucky meals and a bonus for a full day.
+- A rack of test tubes shows four weeks at a time, up to a year back.
+- A Windows app with a folding tab that shows the protein left, and pairing with the phone.
+- The icon stands in the page, the README and the Windows app.
