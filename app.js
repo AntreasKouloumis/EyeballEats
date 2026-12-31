@@ -42,17 +42,20 @@
   // ---- Today ----
   function figure(id, value, text) { const [b, span] = $(id).children; b.textContent = value; span.textContent = text; }
   function mealRow(m, name) {
-    const x = L.content(m), got = L.score(m), li = make('li', 'row eaten'), b = button('', 'open', () => Table.open(m)), what = make('span', 'what'), sum = make('span', 'sum');
+    const x = L.content(m), eye = L.eye(state).of.get(m.id), li = make('li', 'row eaten'), b = button('', 'open', () => Table.open(m)), what = make('span', 'what'), sum = make('span', 'sum');
     what.append(make('b', '', name), make('small', '', m.parts.map((p) => p.name).join(', ')));
     sum.append(make('span', '', `${about(x.kcal)} kcal`), make('small', '', `${Math.round(x.p)} g protein`));
     b.append(make('time', '', L.clock(L.minuteOf(m.ate))), what, sum);
-    if (got) { const s = make('span', 'score', got.total); s.title = `Protein ${got.protein} of 40, amount ${got.amount} of 35, time ${got.time} of 25`; s.style.setProperty('--k', got.total / 100); b.append(s); }
+    // How sharp the guess was. A food the eye knows needs none.
+    const total = eye?.off != null ? Math.round(100 * (1 - eye.off)) : m.guess?.known ? '✓' : ''; if (total !== '') { const s = make('span', 'score', total); s.title = m.guess.known ? 'Calibrated' : `You said ${many(m.guess.kcal)} kcal and ${Math.round(m.guess.p)} g protein`; s.style.setProperty('--k', total === '✓' ? 1 : total / 100); b.append(s); }
     li.dataset.id = m.id; li.append(b); return li;
   }
   function slotRow(q) {
+    if (q.state === 'none') { const id = `none-${L.dayKey(now())}-${q.name}`, li = make('li', 'row walk'), d = make('div', 'open'), what = make('span', 'what'), gone = button('×', 'x', () => remove(id)); what.append(make('b', '', q.name), make('small', '', 'Nothing eaten')); gone.ariaLabel = `Take back: no ${q.name}`; d.append(make('time', '', L.clock(q.time)), what, gone); li.dataset.id = id; li.append(d); return li; }
     const li = make('li', `row ${q.state}`), b = button('', 'open', () => Table.open(null, { ate: q.state === 'missed' ? atMinute(q.time) : now() })), what = make('span', 'what');
-    what.append(make('b', '', q.name), make('small', '', { later: '', due: 'Now is the usual time', missed: 'Not logged. Tap if you ate it.' }[q.state]));
-    b.append(make('time', '', L.clock(q.time)), what, make('span', 'plus', '+')); li.dataset.id = `at ${q.time}`; li.append(b); return li;
+    what.append(make('b', '', q.name), make('small', '', { later: '', due: 'About now', missed: 'Not logged yet' }[q.state]));
+    b.append(make('time', '', L.clock(q.time)), what, make('span', 'plus', '+')); li.dataset.id = `at ${q.time}`; li.append(b);
+    if (q.state !== 'later') { const no = button('Not eaten', 'skip', () => { change((s, t) => L.skip(s, t, q.name, Math.min(t, atMinute(q.time)))); Sound.thump(); say(`No ${q.name.toLowerCase()} today. The eye noted it.`); }); li.append(no); } return li;
   }
   function walkRow(w) {
     const x = L.walked(state, w.min), li = make('li', 'row walk'), d = make('div', 'open'), what = make('span', 'what');
@@ -63,12 +66,14 @@
   const atMinute = (minute) => { const d = new Date(now()); d.setHours(0, minute, 0, 0); return d.getTime(); };
   // ---- The jar and the shelf ----
   const shelf = $('shelf'), WHICH = ['protein', 'carbs', 'plants', 'extras']; let sum = null, owed = 0;
+  /** What can be spent. The wardrobe takes from it, the guesses fill it. */
+  const purse = () => Game.wallet(Game.revive(state.game), L.eye(state).sum).have;
   /** Which foods the eyes of a meal come from, by their share. */
   const irises = (m, n) => Array.from({ length: n }, (_, i) => { let k = (i + .5) / n * 100; return WHICH.indexOf((m.parts.find((p) => (k -= p.share) <= 0) || m.parts[0]).quad); });
   function drawJar() {
-    const x = L.pay(state, now()), list = L.meals(state, L.dayKey(now())).flatMap((m) => { const got = x.of.get(m.id); return got ? irises(m, Math.min(60, got.eyes)) : []; });
-    $('jar').querySelector('b').textContent = many(Math.max(0, x.sum - owed)); Holo.jar(list.slice(0, Math.max(0, list.length - owed)));
-    $('runTag').replaceChildren(...(x.run > 1 ? [make('b', '', `×${Math.min(5, x.run)}`), ` ${x.run} in a row`] : ['The past days'])); Kitchen.draw(); return x;
+    const x = L.eye(state), list = L.meals(state, L.dayKey(now())).flatMap((m) => { const got = x.of.get(m.id); return got?.pay ? irises(m, Math.min(60, got.pay)) : []; });
+    $('jar').querySelector('b').textContent = Game.short(Math.max(0, purse() - owed)); Holo.jar(list.slice(0, Math.max(0, list.length - owed)));
+    $('runTag').replaceChildren(...(x.run ? [make('b', '', `×${Math.min(L.FOCUS, x.run + 1)}`), ' next guess'] : [x.accuracy == null ? L.STAGES[x.stage][0] : `${L.STAGES[x.stage][0]}, ${Math.round(x.accuracy)}%`])); Kitchen.draw(); return x;
   }
   $('jar').onclick = () => { Holo.poke(); buzz(15); for (let i = 0; i < 4; i++) setTimeout(() => Sound.clink(i * 3), i * 45); };
   $('peek').onclick = () => Chart.open();
@@ -89,11 +94,11 @@
     const ul = make('ul'); ul.append(...rows.sort((a, b) => a[0] - b[0]).map((r) => r[1])); const top = $('day').scrollTop; $('day').replaceChildren(ul, shelf); $('day').scrollTop = top;
     if (fresh) { const li = ul.querySelector(`[data-id="${fresh}"]`); li?.classList.add('new'); li?.scrollIntoView({ block: 'nearest' }); }
     // Only what this step earned still has to fall into the jar
-    const paid = L.pay(state, now()).sum; owed = fresh && sum != null ? Math.max(0, paid - sum) : 0; sum = paid; drawJar(); Chart.peek($('peek'), state, now()); Chart.draw();
+    const paid = L.eye(state).sum; owed = fresh && sum != null ? Math.max(0, paid - sum) : 0; sum = paid; drawJar(); Chart.peek($('peek'), state, now()); Chart.draw();
     // Eaten again with one tap
     const usual = L.usualMeals(state, now()); $('again').hidden = !usual.length;
     $('again').replaceChildren(...usual.map((m) => { const b = button(m.parts.map((p) => p.name).join(', '), 'meal', () => eatAgain(m.id)); b.title = `${m.size === 'normal' ? 'Eat' : `Eat, ${m.size}`}: ${b.textContent}`; return b; }));
-    if (!lineTimer) print(standing());
+    if (!lineTimer) print(standing()); game.update(); growth();
   }
 
   // ---- Changing something ----
@@ -107,20 +112,35 @@
   /** The words from the bubble are dealt with, so the phone may close its sheet. An open plate still waits for a tap. */
   const done = () => { if (phone && phone.done && !Table.isOpen()) phone.done(); };
   function cheer(m, dropped) {
-    const got = L.score(m), name = m.plan ? m.plan.name : 'Meal', pay = owed && L.pay(state, now()).of.get(m.id), luck = pay ? pay.luck : 1;
-    Sound.hit(pay ? pay.times : 0, luck); buzz([40, 30, 40]);
+    const all = L.eye(state), x = all.of.get(m.id), name = m.plan ? m.plan.name : 'Meal', real = L.content(m), good = x.off != null ? Math.round(100 * (1 - x.off)) : 0, great = good >= 98 || x.fresh.length > 0;
+    Sound.hit(x.hit ? x.times : 0, great ? 2 : 1); buzz([40, 30, 40]);
     // The eye bites, crumbs fly in the colours of the food, and the protein flies to its number
-    const [ex, ey] = Holo.spot(), css = getComputedStyle(document.documentElement); Holo.chomp(); Fx.shake(got && got.total >= 95 ? 1.1 : .5);
+    const [ex, ey] = Holo.spot(), css = getComputedStyle(document.documentElement); Holo.chomp(); Fx.shake(good >= 95 ? 1.1 : .5);
     for (const p of m.parts) Fx.crumbs(ex, ey, Math.ceil(p.share / 4), css.getPropertyValue(`--${p.quad}`), 1.1);
     Fx.fly(ex, ey, Fx.middle($('protein').firstChild), Math.max(1, Math.min(9, Math.round(L.content(m).p / 6))), (i) => Sound.star(i));
-    const why = pay ? [pay.times > 1 && `×${pay.times} in a row`, luck > 1 && `lucky ×${luck}`, pay.full && 'full day +10'].filter(Boolean).join(', ') : '', earned = owed;
-    if (got) Holo.verdict(got, m.id, pay && { eyes: earned, text: why || 'eyeballs' }); Kitchen.react(m, dropped);
-    if (luck > 1 || pay?.full) setTimeout(() => { Fx.shake(luck > 2 ? 1.6 : .9); Fx.sparks(innerWidth / 2, innerHeight * .38, luck > 2 ? 90 : 45, 1.1); Fx.ring(innerWidth / 2, innerHeight * .38, 240, '#ffc163'); buzz([30, 40, 90]); }, 720);
-    Holo.pay(earned, irises(m, Math.max(1, Math.min(16, earned))), (n, i) => { owed = Math.max(0, owed - n); drawJar(); if (i != null) { Sound.clink(i); buzz(6); } }, luck > 1);
-    say(`${got ? `${name}: ${got.total} of 100` : `${name} logged`}${earned ? `, ${earned} eyeballs` : ''}.`); done();
+    const more = L.sees(m, x.stage), names = x.fresh.map((id) => L.foods(state).find((f) => f.id === id)?.name).filter(Boolean), why = [x.times > 1 && `×${x.times} Sharp Focus`, m.weighed && 'scale +10', names.length && `calibrated: ${names.join(', ')}`].filter(Boolean).join(', '), earned = owed;
+    if (x.off != null) Holo.verdict({ total: good, word: L.sharp(good), parts: [[many(Math.round(real.kcal / 10) * 10), 1 - x.kcalOff, 'kcal'], [Math.round(real.p), 1 - x.pOff, 'g protein'], [`${Math.round(all.accuracy)}%`, all.accuracy / 100, 'your eye']] }, m.id, { eyes: x.pay, text: `${why ? `${why}. ` : ''}You said ${many(m.guess.kcal)} and ${Math.round(m.guess.p)}` }); Kitchen.react(m, dropped);
+    game.mood(x.off == null || x.hit ? 'win' : 'sad', great ? 1 : .6);
+    if (great) setTimeout(() => { Fx.shake(1.1); Fx.sparks(innerWidth / 2, innerHeight * .38, 70, 1.1); Fx.ring(innerWidth / 2, innerHeight * .38, 240, '#ffc163'); buzz([30, 40, 90]); }, 720);
+    if (all.bad >= 3) { document.body.classList.remove('static'); void document.body.offsetWidth; document.body.classList.add('static'); setTimeout(() => document.body.classList.remove('static'), 1000); }
+    Holo.pay(earned, irises(m, Math.max(1, Math.min(16, earned))), (n, i) => { owed = Math.max(0, owed - n); drawJar(); if (i != null) { Sound.clink(i); buzz(6); } }, great);
+    say(names.length ? `Calibrated: ${names.join(', ')}. One tap from now on.` : all.bad >= 3 ? 'Static. Look at the next plate twice.' : x.off != null ? `${name}: ${good}% sharp${more.length ? `. ${more.join(', ')}` : ''}.` : m.guess?.known ? `${name} logged. The eye knows it by heart.` : `${name} logged without a guess.`, 6000); done();
   }
-  function eat(id, meal) { const m = change((s, t) => (id ? L.changeMeal(s, t, id, meal) : L.addMeal(s, t, meal)), true); if (m) cheer(m); }
-  function eatAgain(id) { const m = change((s, t) => L.again(s, t, id), true); if (m) cheer(m, true); }
+  /** The eye moved up or was recalled. Each device tells it once. */
+  let wasStage = {};
+  function growth() {
+    const e = L.eye(state), key = KEY + '.stage', where = lab ? 'lab' : 'real'; let old = wasStage[where];
+    if (old == null) { old = e.stage; if (!lab) try { old = Number(localStorage.getItem(key) ?? e.stage); } catch { /* storage is off */ } }
+    wasStage[where] = e.stage; if (!lab) try { localStorage.setItem(key, String(e.stage)); } catch { /* storage is off */ }
+    if (old === e.stage) return; const name = L.STAGES[e.stage][0], up = e.stage > old, rows = [['Accuracy', `${Math.round(e.accuracy || 0)}%`], ['Foods calibrated', String(e.known.size)]];
+    const news = ['', 'It now reads carbs and fat too.', 'It now sees which food carries the plate.', 'It now sees how much of a plate is protein.', 'Your implant is on sale, with your name on it. One check a week is enough.'][e.stage];
+    const show = () => game.tell({ top: up ? 'Your invention passed' : 'Your invention was recalled', title: name, text: up ? news : 'The eye sees worse than it should. Train it with sharper guesses.', rows, close: up ? 'Naturally' : 'Back to the lab', mood: up ? 'win' : 'sad', tone: up ? '#3fc9c0' : '#e8776a' }); if (flash) setTimeout(show, 4200); else show();
+  }
+  let flash = false;
+  /** One step that adds or changes a meal. The eye's stage may change with it, and that waits until the reading was seen. */
+  const step1 = (act) => { flash = true; const m = change(act, true); flash = false; return m; };
+  function eat(id, meal) { const m = step1((s, t) => (id ? L.changeMeal(s, t, id, meal) : L.addMeal(s, t, meal))); if (!m) return; if (id) { Sound.thump(); say('Changed. Your guess stands.'); done(); } else cheer(m); }
+  function eatAgain(id) { const old = L.find(state, id); if (!old) return; const go = (how = {}) => { const m = step1((s, t) => (how.weighed ? L.addMeal(s, t, { ...structuredClone({ parts: old.parts }), ...how }) : L.again(s, t, id, t, how.guess))); if (m) cheer(m, true); }; if (L.knows(state, old.parts)) go(); else Table.guess(old, go); }
   function remove(id) { change((s, t) => L.scrub(s, t, id)); Sound.thump(); say('Removed.'); }
   Table.start({ state: () => state, now, change, eat, remove, buzz, say }); Chart.start({ state: () => state, now, buzz }); Kitchen.start({ state: () => state });
 
@@ -152,7 +172,7 @@
     failed(why) { closeMic(); Sound.no(); say(why, 9000); },
     drawPhone,
     settings: () => openSettings(),
-    back() { const d = ['pair', 'settings'].map($).find((x) => x.open); if (d) { d.close(); return true; } return Table.back() || Chart.close() || Kitchen.close(); },
+    back() { if (game.close()) return true; const d = ['pair', 'settings'].map($).find((x) => x.open); if (d) { d.close(); return true; } return Table.back() || Chart.close() || Kitchen.close(); },
   };
   addEventListener('keydown', (e) => { if (e.key === 'Escape' && !['pair', 'settings'].some((id) => $(id).open) && (Table.back() || Chart.close() || Kitchen.close())) { e.preventDefault(); e.stopImmediatePropagation(); } });
 
@@ -335,8 +355,14 @@
     }
   }
 
+  // ---- The scientist ----
+  const game = Play.open({
+    hero: Hero, name: 'EyeballEats', place: $('heroSpot'), get: () => state, save, now, lab: () => lab, changed: () => drawJar(),
+    sound: { key: () => Sound.key(), buy: () => Sound.hit(4, 2), win: () => Sound.hit(5, 5), no: () => Sound.no() },
+  });
+
   // ---- Start ----
-  state = load();
+  state = load(); Game.begin(state.game, L.dayKey(now()));
   let quiet = false;
   try { quiet = localStorage.getItem(KEY + '.quiet') === '1'; } catch { /* storage is off */ }
   Sound.setOn(!quiet);

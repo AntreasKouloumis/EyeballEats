@@ -70,7 +70,7 @@
   const PANES = [
     ['day', '#app > header', { r: 16, tilt: 2.5 }], ['day', '#day .row', { r: 13, tilt: 7, row: true }], ['day', '#said', { r: 13, tilt: 2, field: true }], ['day', '#empty', { r: 13, tilt: 9, key: true }], ['day', '#talk', { r: 15, tilt: 4, key: true, main: true }],
     ['table', '#size', { r: 12, tilt: 2 }], ['table', '#seek', { r: 12, tilt: 2, field: true }], ['table', '#quads section', { r: 13, tilt: 5 }], ['table', '#mealGone', { r: 14, tilt: 8, key: true }], ['table', '#eat', { r: 14, tilt: 4, key: true, main: true }],
-    ['day', '#peek', { r: 14, tilt: 7, row: true, key: true }], ['chart', '#sheet', { r: 20, tilt: 3, board: true }], ['book', '#bookShut', { r: 14, tilt: 4, key: true }], ['day', '#bookOpen', { r: 12, tilt: 5, key: true }], ['chart', '#dayCard', { r: 15, tilt: 2 }], ['chart', '#older', { r: 14, tilt: 6, key: true }], ['chart', '#newer', { r: 14, tilt: 6, key: true }],
+    ['day', '#peek', { r: 14, tilt: 7, row: true, key: true }], ['chart', '#sheet', { r: 20, tilt: 3, board: true }], ['book', '#bookShut', { r: 14, tilt: 4, key: true }], ['day', '#bookOpen', { r: 12, tilt: 5, row: true, key: true }], ['chart', '#dayCard', { r: 15, tilt: 2 }], ['chart', '#older', { r: 14, tilt: 6, key: true }], ['chart', '#newer', { r: 14, tilt: 6, key: true }],
     ['corners', '#corners button', { r: 24, tilt: 5 }], ['first', '#firstBack', { r: 14, tilt: 8, key: true }], ['first', '#firstNext', { r: 14, tilt: 4, key: true, main: true }],
   ];
   const list = $('day'), shown = { day: () => !$('app').inert, table: () => !$('table').hidden, corners: () => !$('corners').hidden, first: () => !$('first').hidden, chart: () => !$('chart').hidden, book: () => !$('book').hidden }, enter = { chart: { v: 0 }, book: { v: 0 }, day: { v: 0 }, table: { v: 0 }, corners: { v: 0 }, first: { v: 0 } };
@@ -289,7 +289,7 @@
   function drawScore(t, dt) {
     const to = score && !score.leave ? 1 : 0; veil += (to - veil) * (1 - Math.exp(-12 * dt)); if (Math.abs(to - veil) < .01) veil = to; else moving = true;
     if (!score) return;
-    const s = score, still = calm.matches; s.age += dt; moving = true; if (s.age > (s.pay ? 2.9 : 2.4) || !shown.day()) s.leave = true;
+    const s = score, still = calm.matches; s.age += dt; moving = true; if (s.age > (s.pay ? 3.6 : 3) || !shown.day()) s.leave = true;
     if (s.leave) s.out = still ? 1 : Math.min(1, s.out + dt / .34);
     // It ends in the row of the meal, where the same number stands
     const it = [...panes.values()].find((x) => x.el.dataset.id === s.id), tx = it ? it.x + it.w / 2 - 34 - W2 : 0, ty = it ? it.y - list.scrollTop - H2 : -H2 * .5, o = s.out ** 2.2, R = s.R, cy = middle(), big = clamp((s.age - .10) / .55, 0, 1), k = still ? 1 : 1 - (1 - big) ** 3;
@@ -365,16 +365,16 @@
       const some = Math.min(n, 16); for (let i = 0; i < some; i++) { const a = Math.random() * TAU, worth = Math.floor((i + 1) * n / some) - Math.floor(i * n / some); falling.push({ x: 0, y: middle(), sx: Math.cos(a) * 90, sz: Math.sin(a) * 40, up: 30 + Math.random() * 90, turn: 200 + Math.random() * 500, age: -.75 - i * .055, life: .78 + Math.random() * .14, kind: kinds[Math.floor(i / some * kinds.length)], hot: hot ? 1.6 : .5, land: () => land(worth, i) }); } stir();
     },
     spot: () => (eye.x == null ? [innerWidth / 2, innerHeight / 3] : [eye.x, eye.y]),
-    /** Shows the score of a meal. It is never in the way: any touch sends it off, and the touch still counts. */
+    /** Shows how sharp a guess was: { total, word, parts: three of [value, share, label] }. It is never in the way: any touch sends it off, and the touch still counts. */
     verdict(got, id, paid) {
       const box = $('verdict'), color = got.total >= 80 ? TEAL : got.total >= 40 ? KINDS.carbs : KINDS.protein, [main, ...parts] = box.children, bill = parts.pop();
-      main.lastChild.textContent = Logic.verdict(got.total); main.firstChild.textContent = got.total; main.style.width = ''; box.hidden = false; for (const p of box.children) p.style.visibility = 'hidden';
+      main.lastChild.textContent = got.word; main.firstChild.textContent = got.total; main.style.width = ''; box.hidden = false; for (const p of box.children) p.style.visibility = 'hidden';
       const R = Math.min(104, innerWidth * .27, innerHeight * (innerHeight < 700 ? .13 : .125)); box.style.setProperty('--r', `${R}px`);
-      const full = [[got.protein, 40, KINDS.protein], [got.amount, 35, KINDS.carbs], [got.time, 25, TEAL]];
+      const full = got.parts, tones = [KINDS.carbs, KINDS.protein, TEAL];
       // Wide enough for the final number, so the count never moves it off the middle
       main.style.width = `${main.offsetWidth + 2}px`;
       if (paid) { bill.firstChild.textContent = `+${paid.eyes}`; bill.lastChild.textContent = paid.text; }
-      score = { got, id, pay: paid ? { el: bill, v: 0, w: bill.offsetWidth, h: bill.offsetHeight } : null, color, R, age: 0, out: 0, leave: false, z: 460, ry: -150, main, mw: main.offsetWidth, mh: main.offsetHeight, parts: parts.map((el, i) => { el.firstChild.textContent = full[i][0]; return { el, v: 0, k: full[i][0] / full[i][1], color: full[i][2], w: el.offsetWidth, h: el.offsetHeight }; }) }; stir();
+      score = { got, id, pay: paid ? { el: bill, v: 0, w: bill.offsetWidth, h: bill.offsetHeight } : null, color, R, age: 0, out: 0, leave: false, z: 460, ry: -150, main, mw: main.offsetWidth, mh: main.offsetHeight, parts: parts.map((el, i) => { el.firstChild.textContent = full[i][0]; el.lastChild.textContent = full[i][2]; return { el, v: 0, k: full[i][1], color: tones[i], w: el.offsetWidth, h: el.offsetHeight }; }) }; stir();
     },
   };
 })(window);

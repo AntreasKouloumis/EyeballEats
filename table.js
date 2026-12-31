@@ -12,7 +12,7 @@
 
   // ---- The plate ----
   function drawPlate() {
-    const { parts } = on.meal, HUB = HUBS[on.meal.size] || HUBS.normal, all = [svg('circle', { r: 108, class: 'rim' })], x = L.content({ ...on.meal, parts });
+    const { parts } = on.meal, HUB = HUBS[on.meal.size] || HUBS.normal, all = [svg('circle', { r: 108, class: 'rim' })], x = L.content({ ...on.meal, parts }), secret = !on.id && !L.knows(host.state(), parts);
     if (!parts.length) all.push(svg('circle', { r: R, class: 'bare' }));
     let from = 0; const ends = [];
     for (const p of parts) {
@@ -26,8 +26,8 @@
       // In a narrow piece only the share fits. Its name stands on the lit food below.
       if (p.share >= 6) { const room = p.share >= 14, name = p.name.length > 11 ? `${p.name.slice(0, 10)}.` : p.name; if (room) all.push(svg('text', { x: tx, y: ty - 2, class: 'name' }, name)); all.push(svg('text', { x: tx, y: ty + (room ? 11 : 4), class: 'share' }, `${p.share}%`)); }
     }
-    all.push(svg('circle', { r: HUB, class: 'hub' }), svg('text', { y: parts.length ? -6 : -2, class: 'kcal' }, parts.length ? `${Math.round(x.kcal / 10) * 10}` : 'Empty'), svg('text', { y: parts.length ? 7 : 12, class: 'unit' }, parts.length ? 'kcal' : 'pick a food'));
-    if (parts.length) all.push(svg('text', { y: 23, class: 'gram' }, `${Math.round(x.p)} g protein`));
+    all.push(svg('circle', { r: HUB, class: 'hub' }), svg('text', { y: parts.length ? -6 : -2, class: 'kcal' }, parts.length ? (secret ? '?' : `${Math.round(x.kcal / 10) * 10}`) : 'Empty'), svg('text', { y: parts.length ? 7 : 12, class: 'unit' }, parts.length ? 'kcal' : 'pick a food'));
+    if (parts.length) all.push(svg('text', { y: 23, class: 'gram' }, secret ? 'you guess first' : `${Math.round(x.p)} g protein`));
     if (parts.length > 1) ends.forEach((end, i) => {
       const [hx, hy] = at(end, R), next = parts[(i + 1) % parts.length], h = svg('circle', { cx: hx.toFixed(2), cy: hy.toFixed(2), r: 7.5, class: 'grip', tabindex: 0, role: 'slider', 'aria-label': `Border between ${parts[i].name} and ${next.name}`, 'aria-valuemin': 1, 'aria-valuemax': parts[i].share + next.share - 1, 'aria-valuenow': parts[i].share, 'aria-valuetext': `${parts[i].name} ${parts[i].share}%, ${next.name} ${next.share}%` });
       h.dataset.i = i; if (drag?.i === i) h.classList.add('held'); all.push(h);
@@ -142,7 +142,7 @@
   // ---- Open and shut ----
   /** [meal] is an existing one to change, or null. [how] may hold ate and what was understood from speech. */
   function open(meal, how = {}) {
-    if (meal) on = { id: meal.id, was: meal.ate, name: meal.plan ? meal.plan.name : 'Meal', unknown: [], meal: structuredClone({ ate: meal.ate, size: meal.size, grams: meal.grams, parts: meal.parts }) };
+    hush(); if (meal) on = { id: meal.id, was: meal.ate, name: meal.plan ? meal.plan.name : 'Meal', unknown: [], meal: structuredClone({ ate: meal.ate, size: meal.size, grams: meal.grams, parts: meal.parts }) };
     else on = { id: null, unknown: [], meal: { ate: how.ate || host.now(), size: 'normal', grams: 0, parts: [] } };
     $('seek').value = ''; const d = new Date(on.meal.ate); $('mealTime').value = L.clock(d.getHours() * 60 + d.getMinutes());
     $('table').hidden = false; $('app').inert = true; add(how);
@@ -154,7 +154,7 @@
     if (ate) { on.meal.ate = ate; $('mealTime').value = L.clock(L.minuteOf(ate)); }
     on.unknown = [...new Set([...on.unknown, ...unknown])]; draw();
   }
-  function close() { shut(); on = null; drag = null; clearTimeout(tellTimer); $('power').hidden = true; Holo.clear(); $('table').hidden = true; $('app').inert = false; }
+  function close() { hush(); shut(); on = null; drag = null; clearTimeout(tellTimer); $('power').hidden = true; Holo.clear(); $('table').hidden = true; $('app').inert = false; }
   $('tableShut').onclick = () => close();
   $('mealTime').onchange = () => {
     const [h, m] = $('mealTime').value.split(':').map(Number); if (!Number.isFinite(h + m)) return;
@@ -164,12 +164,31 @@
   };
   $('seek').oninput = drawFoods;
   $('seek').onkeydown = (e) => { if (e.key !== 'Enter') return; e.preventDefault(); const said = $('seek').value.trim(); if (!said) return; $('seek').value = ''; add(Speech.parse(said, L.foods(host.state()), host.now())); };
-  $('eat').onclick = () => { const { id, meal } = on; close(); host.eat(id, meal); };
+  $('eat').onclick = () => { const { id, meal } = on; if (id || L.knows(host.state(), meal.parts)) { close(); host.eat(id, meal); return; } ask4(meal, (how) => { close(); host.eat(null, { ...meal, ...how }); }); };
+
+  // ---- The guess ----
+  // The reading stays hidden until the person has said a number. [then] hears { guess } and, with a kitchen scale, the true weight.
+  let asked = null;
+  function ask4(meal, then) {
+    asked = { meal, then }; $('guessWhat').textContent = `${{ small: 'Small: ', big: 'Big: ' }[meal.size] || ''}${meal.parts.map((p) => p.name).join(', ')}`;
+    $('guessKcal').value = 400; $('guessP').value = 20; $('scale').value = ''; $('guess').hidden = false; $('table').inert = $('app').inert = true; says(); $('guessKcal').focus({ preventScroll: true });
+  }
+  function says() { $('kcalSays').replaceChildren(Number($('guessKcal').value).toLocaleString('en-US'), make('small', '', ' kcal')); $('pSays').replaceChildren($('guessP').value, make('small', '', ' g')); }
+  function hush() { if (!asked) return false; asked = null; $('guess').hidden = true; $('table').inert = false; $('app').inert = !!on; return true; }
+  for (const id of ['guessKcal', 'guessP']) $(id).oninput = says;
+  $('guess').addEventListener('click', (e) => { const b = e.target.closest('[data-of]'); if (e.target === $('guess')) hush(); if (!b) return; $(b.dataset.of).value = Number($(b.dataset.of).value) + Number(b.dataset.by); Sound.key(); says(); });
+  function answer(guess) {
+    if (!asked) return; const { meal, then } = asked, w = Math.round(Number($('scale').value)); hush();
+    // The scale knows the weight of the whole plate, so the size says nothing anymore
+    then({ guess, ...(w >= 1 && w <= 3000 && { grams: w, size: 'normal', weighed: true }) });
+  }
+  $('guess').querySelector('form').onsubmit = (e) => { e.preventDefault(); answer({ kcal: Number($('guessKcal').value), p: Number($('guessP').value) }); };
+  $('guessNot').onclick = () => answer(null);
   $('mealGone').onclick = () => { const { id } = on; close(); host.remove(id); };
 
   root.Table = {
-    start(h) { host = h; }, open, add, close, isOpen: () => !!on, busy: () => !!(drag || chip?.ghost),
+    start(h) { host = h; }, open, add, close, guess: ask4, isOpen: () => !!(on || asked), busy: () => !!(drag || chip?.ghost),
     /** The back key: first the corners, then the plate. */
-    back() { if (!corners.hidden) { shut(); return true; } if (on) { close(); return true; } return false; },
+    back() { if (hush()) return true; if (!corners.hidden) { shut(); return true; } if (on) { close(); return true; } return false; },
   };
 })(globalThis);

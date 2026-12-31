@@ -15,12 +15,13 @@
     <i id="dayEye" aria-hidden="true"></i>
     <div id="protein"><b></b> <span></span></div>
     <div id="energy"><b></b> <span></span></div>
+    <div id="heroSpot"></div>
     <button id="gear" type="button" aria-label="Settings" title="Settings"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19.13 10.03L21.86 10.31L21.86 13.69L19.13 13.97L18.44 15.65L20.17 17.77L17.77 20.17L15.65 18.44L13.97 19.13L13.69 21.86L10.31 21.86L10.03 19.13L8.35 18.44L6.23 20.17L3.83 17.77L5.56 15.65L4.87 13.97L2.14 13.69L2.14 10.31L4.87 10.03L5.56 8.35L3.83 6.23L6.23 3.83L8.35 5.56L10.03 4.87L10.31 2.14L13.69 2.14L13.97 4.87L15.65 5.56L17.77 3.83L20.17 6.23L18.44 8.35Z"/><circle cx="12" cy="12" r="3.2"/></svg></button>
     <i id="bar" aria-hidden="true"></i>
   </header>
   <main id="day" aria-label="Today">
     <div id="shelf">
-      <button id="jar" type="button"><span class="tag"><b></b> eyeballs</span></button>
+      <button id="jar" type="button"><span class="tag"><b></b> nutrients</span></button>
       <div id="wall"><button id="peek" type="button" aria-label="The rack, the past days"></button><button id="bookOpen" type="button">Lab book <b></b></button><span id="runTag" class="tag"></span></div>
     </div>
   </main>
@@ -44,6 +45,16 @@
   <p id="strange" hidden></p>
   <div id="quads"></div>
   <footer><button id="mealGone" type="button">Remove</button><button id="eat" type="button" class="go">Eat</button></footer>
+</section>
+<section id="guess" hidden role="dialog" aria-label="Your guess">
+  <form>
+    <h2>What does your eye say?</h2>
+    <p id="guessWhat"></p>
+    <div class="dial"><label for="guessKcal">Calories</label><output id="kcalSays"></output><input id="guessKcal" type="range" min="0" max="1500" step="10"><span><button type="button" data-of="guessKcal" data-by="-10" aria-label="10 calories less">−</button><button type="button" data-of="guessKcal" data-by="10" aria-label="10 calories more">+</button></span></div>
+    <div class="dial"><label for="guessP">Protein</label><output id="pSays"></output><input id="guessP" type="range" min="0" max="120" step="1"><span><button type="button" data-of="guessP" data-by="-1" aria-label="1 gram less">−</button><button type="button" data-of="guessP" data-by="1" aria-label="1 gram more">+</button></span></div>
+    <label id="scaleRow">Kitchen scale, +10 <span><input id="scale" type="number" inputmode="numeric" min="1" max="3000" placeholder="grams"> g</span></label>
+    <footer><button id="guessNot" type="button">Skip</button><button type="submit" class="go">Read the plate</button></footer>
+  </form>
 </section>
 <section id="corners" hidden aria-label="Where does it belong?"><p></p></section>
 
@@ -118,13 +129,15 @@
   <div class="body"><p class="help" id="pairHelp"></p><canvas id="code" role="img" aria-label="Pairing code"></canvas></div>
 </dialog>
 
-<div id="verdict" hidden aria-hidden="true"><p><b></b><span></span></p><p><b></b><span>Protein</span></p><p><b></b><span>Amount</span></p><p><b></b><span>Time</span></p><p class="pay"><b></b><span></span></p></div>
+<div id="verdict" hidden aria-hidden="true"><p><b></b><span></span></p><p><b></b><span></span></p><p><b></b><span></span></p><p><b></b><span></span></p><p class="pay"><b></b><span></span></p></div>
 <div id="reaction" role="status" hidden></div>
 <canvas id="fx" aria-hidden="true"></canvas>
 
 <script src="foods.js"></script>
 <script src="powers.js"></script>
+<script src="game.js"></script>
 <script src="logic.js"></script>
+<script src="hero.js"></script>
 <script src="speech.js"></script>
 <script src="sync.js"></script>
 <script src="qr.js"></script>
@@ -137,6 +150,8 @@
 <script src="kitchen.js"></script>
 <script src="table.js"></script>
 <script src="chart.js"></script>
+<script src="doll.js"></script>
+<script src="play.js"></script>
 <script src="app.js"></script>
 </body>
 </html>

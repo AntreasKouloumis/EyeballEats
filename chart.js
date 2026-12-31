@@ -14,11 +14,11 @@
   const racks = (list, tag) => Array.from({ length: list.length / WEEK }, (_, r) => { const p = make('p'); p.append(...list.slice(r * WEEK, (r + 1) * WEEK).map((d) => tube(d, tag))); return p; });
 
   function drawDay() {
-    const d = days[at], s = host.state(), key = d.day, now = host.now(), today = key === L.dayKey(now), end = new Date(d.at).setHours(23, 59, 0, 0), x = L.today(s, today ? now : end), pays = L.pay(s, now).of, box = $('dayCard'), top = make('header'), list = make('ul');
+    const d = days[at], s = host.state(), key = d.day, now = host.now(), today = key === L.dayKey(now), end = new Date(d.at).setHours(23, 59, 0, 0), x = L.today(s, today ? now : end), pays = L.eye(s).of, box = $('dayCard'), top = make('header'), list = make('ul');
     top.append(make('b', '', `${today ? 'Today' : NAMES[new Date(d.at).getDay()]}, ${date(d)}`), make('span', '', d.score == null ? 'Nothing logged' : `${d.score}, ${L.verdict(d.score)}`));
     const facts = !x.meals.length ? '' : `${Math.round(x.p)} g protein, ${many(Math.round(x.kcal / 50) * 50)} kcal${x.over ? `, ${x.balance.text}` : ''}`;
     for (const m of x.meals) {
-      const got = L.score(m), li = make('li'), eyes = pays.get(m.id)?.eyes;
+      const got = L.score(m), li = make('li'), eyes = pays.get(m.id)?.pay;
       li.append(make('time', '', L.clock(L.minuteOf(m.ate))), make('b', '', m.plan ? m.plan.name : 'Meal'), make('span', '', m.parts.map((p) => p.name).join(', ')), make('i', '', got ? got.total : ''), make('em', '', eyes ? `+${eyes}` : '')); list.append(li);
     }
     box.replaceChildren(top, make('p', '', facts), list);

@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+- You guess calories and protein first, then the eye shows its reading. The closer the guess, the more it pays.
+- Your accuracy decides the stage of your invention, from Prototype to Commercial implant.
+- Foods calibrate after ten good guesses in a row and then need only one tap. A kitchen scale pays extra.
+- Nutrients take the place of eyeballs. The ones you had are kept, one for one.
+- The Mad Scientist wears your eye and has a wardrobe with 24 irises, coats, hairstyles and gadgets.
+- A streak with rewards at 10, 100, 365 and 1,000 days, Blinks that cover a missed one, a year on the Retina Scan, and four achievements.
+
 ## 0.1.0
 
 - 104 foods with rounded values and normal portions, to change or extend.

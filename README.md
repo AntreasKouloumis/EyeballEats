@@ -4,7 +4,7 @@
 
 **Eat with your eyes, track with your gut.**
 
-A loose food tracker. Say what is on your plate, guess the shares, and see whether you ate at your usual times, in your usual amounts, with enough protein, and above or below maintenance.
+You are the mad scientist who invented a cybernetic eye that reads calories and protein from a plate, and your own judgement trains it. EyeballEats is a loose food tracker. Say what is on your plate, guess its calories and protein, let the eye show its reading, and see whether you ate at your usual times, in your usual amounts, with enough protein, and above or below maintenance.
 
 The page works in a browser: open `index.html`.
 
@@ -35,13 +35,25 @@ All food values are rounded guesses. This is no medical advice.
 - A reaction never changes the score, the calories or the day.
 - The flask holds three eggs with eyes, and one more for every ten reactions found, up to seven.
 
-## Eyeballs
+## The eye
 
-- Each usual meal pays 1 to 5 eyeballs for its score. They fall out of the gauge into the jar, in the colours of what you ate.
-- Usual meals in a row multiply the pay, up to 5 times. A missed one starts again.
-- By luck a meal pays 2 or 5 times as much, and the last usual meal of a day adds 10.
-- An extra meal pays nothing and costs nothing, so eating more often is never worth more. An undo takes the eyes back.
+- After **Eat** you guess calories and protein, and only then the eye shows what it read. **Skip** leaves the guess out.
+- Each of the two guesses pays 5 nutrients within 10%, 3 within 20% and 1 within 35%. Guesses in a row within 20% multiply the pay, up to 5 times.
+- Enter the grams from a kitchen scale and the plate pays 10 more.
+- Ten guesses in a row within 20% calibrate a food for 50 nutrients. From then on a plate of calibrated foods needs one tap and pays 3.
+- Accuracy is 100% minus your average miss over the last 30 plates. It moves your invention from Prototype to Lab trial (60%), Human trial (70%), Approved (80%) and Commercial implant (85%, with all usual foods calibrated). If it falls below its stage, your invention is recalled by one.
+- Pay, streak and stage depend on the guess alone. Eating more, less or badly never changes them. An undo takes the nutrients back.
 - The jar holds the eyes of today. Tap it and they jump.
+
+## The Mad Scientist
+
+Tap the scientist at the top for the streak, the year, the wardrobe and the achievements.
+
+- **Daily goal:** guess every usual meal, or tap **Not eaten** for one you skipped. Every day you reach it, your streak grows by one.
+- **Blink:** a freeze for 150 nutrients. It covers a missed day by itself, or you set it ahead for a holiday. You start with one, every tenth streak day adds one, and you can hold three.
+- **Streak rewards:** 10 days bring the Brass Goggles, 100 the Golden Iris, 365 the Coat of Many Eyes and 1,000 the Third Eye. Nothing buys them.
+- **Wardrobe:** irises, lab coats, hair and gadgets.
+- **Achievements:** four, each with nutrients and one thing to wear.
 
 ## The rack
 
@@ -82,7 +94,9 @@ Choose **Pair a phone** in the settings on the PC, under **Phone app**. Then cho
 | File | What it holds |
 |---|---|
 | `foods.js` | 104 foods with calories, protein, carbs, fat and a normal portion |
-| `logic.js` | Meals, shares, the usual day, scores and merging, without any screen code |
+| `logic.js` | Meals, shares, guesses, the stages of the eye, the usual day and merging, without any screen code |
+| `game.js`, `play.js`, `doll.js` | What all VitaGrade apps share: streak, freezes, heat map, wallet and achievements, the window that shows them, and the 3D character |
+| `hero.js` | The Mad Scientist, the wardrobe and the achievements |
 | `speech.js` | Turns what was said into foods, with plain rules |
 | `app.js` | Today, the first start, the settings and the link to the apps |
 | `gl.js` | The WebGL renderer: shapes, materials and the eye |

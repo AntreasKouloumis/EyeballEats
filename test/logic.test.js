@@ -116,7 +116,7 @@ test('undo brings back what was there', () => {
 test('old marks and old meals are forgotten, the person and the foods are not', () => {
   const s = person(), m = L.addMeal(s, at(1), plate('rice')); L.addMeal(s, at(2), plate('rice')); L.addFood(s, at(1), { name: 'x' }); L.scrub(s, at(1), m.id);
   assert.equal(L.tidy(s, at(20)), false); assert.equal(L.tidy(s, at(40)), true); assert.equal(s.items.length, 3);
-  L.tidy(s, at(400)); assert.deepEqual(s.items.map((x) => x.kind).sort(), ['food', 'me']);
+  L.tidy(s, at(400)); assert.deepEqual(s.items.map((x) => x.kind).sort(), ['bank', 'food', 'me']);
 });
 test('damaged storage gives an empty start', () => {
   for (const text of [null, '', '{', '{"items":3}', '[]']) assert.deepEqual(L.revive(text), L.freshState());
@@ -137,21 +137,52 @@ test('a meal counts as eaten before the body data is known, and gets no score', 
   assert.deepEqual(L.brief(s, now).slots.filter((q) => q.eaten).map((q) => q.name), ['Lunch']);
 });
 
-// Three days of the four usual meals. Luck is taken out, so the sums stay readable.
-const eat = (s, d, h, m = 0) => L.addMeal(s, at(d, h, m), plate('chicken', 'rice', 'broccoli'));
-const plain = (s, id, x) => { const { eyes, luck, full } = x.of.get(id); return (eyes - (full ? 10 : 0)) / luck; };
-test('usual meals in a row raise the pay up to five times, and a missed one starts again', () => {
-  const s = person(), ids = []; for (const d of [2, 3]) for (const h of [9, 13, 16, 19]) ids.push(eat(s, d, h, 30).id);
-  let x = L.pay(s, at(3, 20)); assert.deepEqual(ids.map((id) => x.of.get(id).times), [1, 2, 3, 4, 5, 5, 5, 5]); assert.equal(x.run, 8);
-  assert.deepEqual(ids.map((id) => x.of.get(id).full), [false, false, false, true, false, false, false, true]);
-  for (const id of ids) { const k = plain(s, id, x) / x.of.get(id).times; assert.ok(k >= 1 && k <= 5 && Number.isInteger(k)); }
-  assert.equal(x.sum, [...x.of.values()].reduce((n, y) => n + y.eyes, 0));
-  L.scrub(s, at(3, 21), ids[5]); x = L.pay(s, at(3, 21)); assert.equal(x.of.get(ids[6]).times, 1); assert.equal(x.of.get(ids[7]).full, false);
-  assert.equal(L.pay(s, at(4, 9)).run, 2); assert.equal(L.pay(s, at(4, 20)).run, 0); assert.equal(L.pay(s, at(6, 8)).run, 0);
+const eat = (s, d, h, m = 0, how = {}) => L.addMeal(s, at(d, h, m), { ...plate('chicken', 'rice', 'broccoli'), ...how });
+const TRUE = L.content({ ...plate('chicken', 'rice', 'broccoli'), size: 'normal' }), off = (k, q = k) => ({ guess: { kcal: TRUE.kcal * (1 + k), p: TRUE.p * (1 + q) } });
+
+test('a guess pays for how close it is, whatever is on the plate', () => {
+  const pay = (k, q) => { const s = person(), m = eat(s, 2, 13, 0, off(k, q)); return L.eye(s).of.get(m.id).pay; };
+  assert.equal(pay(.05), 10); assert.equal(pay(-.05), 10, 'too low is as good as too high'); assert.equal(pay(.15), 6); assert.equal(pay(.3), 2); assert.equal(pay(.5), 0); assert.equal(pay(.05, .3), 6);
+  const s = person(), m = L.addMeal(s, at(2, 13), { ...plate('banana'), guess: { kcal: 107, p: 4 } }); assert.ok(L.eye(s).of.get(m.id).pOff <= .3, 'a few grams of protein are no big miss');
 });
-test('an extra meal earns nothing and does not end the row', () => {
-  const s = person(); eat(s, 2, 9); const extra = eat(s, 2, 9, 30), lunch = eat(s, 2, 13), x = L.pay(s, at(2, 14));
-  assert.equal(extra.plan.name, 'Extra'); assert.equal(x.of.has(extra.id), false); assert.equal(x.of.get(lunch.id).times, 2);
+test('guesses within 20% in a row pay up to five times, and a miss starts again', () => {
+  const s = person(), ids = [1, 2, 3, 4, 5, 6].map((d) => eat(s, d, 13, 0, off(.05)).id); assert.deepEqual(ids.map((id) => L.eye(s).of.get(id).times), [1, 2, 3, 4, 5, 5]);
+  eat(s, 7, 13, 0, off(.6)); assert.equal(L.eye(s).run, 0); assert.equal(L.eye(s).bad, 1); const next = eat(s, 8, 13, 0, off(0)); assert.equal(L.eye(s).of.get(next.id).times, 1);
+});
+test('changing a meal later never changes what its guess paid, removing it does', () => {
+  const s = person(), m = eat(s, 2, 13, 0, off(.5)); L.changeMeal(s, at(2, 14), m.id, { grams: 750 }); assert.equal(L.eye(s).sum, 0);
+  const n = eat(s, 3, 13, 0, off(0)); assert.equal(L.eye(s).sum, 10); L.scrub(s, at(3, 14), n.id); assert.equal(L.eye(s).sum, 0);
+});
+test('ten good guesses in a row calibrate a food, then one tap is enough', () => {
+  const s = person(); for (let d = 1; d <= 9; d++) eat(s, d, 13, 0, off(.1)); assert.equal(L.eye(s).known.size, 0); assert.equal(L.eye(s).streaks.get('rice'), 9);
+  const m = eat(s, 10, 13, 0, off(.1)); assert.deepEqual([...L.eye(s).known].sort(), ['broccoli', 'chicken', 'rice']); assert.equal(L.eye(s).of.get(m.id).pay, 10 * 5 + 150);
+  const n = eat(s, 11, 13); assert.deepEqual(n.guess, { known: true }); assert.equal(L.eye(s).of.get(n.id).pay, 3); assert.equal(L.addMeal(s, at(11, 19), plate('rice', 'pasta')).guess, null);
+});
+test('the stage follows the accuracy, one step at a time', () => {
+  const s = person(); L.setFood(s, at(1), 'pasta', { usual: true }); for (let d = 1; d <= 4; d++) eat(s, d, 13, 0, off(.05)); assert.equal(L.eye(s).stage, 0, 'five plates first');
+  for (let d = 5; d <= 7; d++) eat(s, d, 13, 0, off(.05)); assert.equal(L.eye(s).stage, 3); assert.ok(L.eye(s).accuracy > 94);
+  eat(s, 8, 13, 0, off(.05)); assert.equal(L.eye(s).stage, 3, 'the implant needs every usual food calibrated');
+  for (let d = 9; d <= 12; d++) eat(s, d, 13, 0, off(1)); assert.ok(L.eye(s).stage < 3, 'recalled');
+});
+test('on the market one check a week keeps the streak', () => {
+  const s = person(); for (const id of ['chicken', 'rice', 'broccoli']) L.setFood(s, at(1), id, { usual: true });
+  for (let d = 1; d <= 12; d++) eat(s, d, 13, 0, off(.05)); assert.equal(L.eye(s).stage, 4);
+  const x = L.daily(s); assert.equal(x.of('2026-12-18').met, true); assert.equal(x.of('2026-12-19').met, false); assert.equal(x.of('2026-12-01').met, false);
+});
+test('the day is won when every usual meal is guessed or left out', () => {
+  const s = person(), met = () => L.daily(s).of('2026-12-02').met; for (const h of [9, 13, 16]) eat(s, 2, h, 30, off(.1)); assert.equal(met(), false);
+  L.skip(s, at(2, 21), 'Dinner', at(2, 19)); assert.equal(met(), true); assert.ok(Math.abs(L.daily(s).of('2026-12-02').v - .925) < .01);
+  assert.equal(L.today(s, at(2, 23)).slots[3].state, 'none'); assert.equal(L.brief(s, at(2, 23)).slots[3].eaten, true);
+  const t = person(); eat(t, 2, 9); assert.equal(L.daily(t).of('2026-12-02').v, 0, 'a meal without a guess is a blind spot');
+});
+test('meals from before the guesses keep their eyeballs, and a year later the pay is still there', () => {
+  const s = person(); for (const d of [1, 2]) for (const h of [9, 13]) { const m = eat(s, d, h); delete m.guess; } s.items = [...s.items]; const old = L.eye(s).sum; assert.ok(old > 4);
+  for (let d = 3; d <= 12; d++) eat(s, d, 13, 0, off(.1)); eat(s, 13, 13, 0, { ...off(0), weighed: true }); const sum = L.eye(s).sum, stage = L.eye(s).stage; assert.equal(L.tidy(s, at(13 + 366)), true);
+  assert.equal(L.all(s, 'meal').length, 0); assert.equal(L.eye(s).sum, sum); assert.equal(L.eye(s).stage, stage); assert.equal(L.eye(s).known.size, 3); assert.equal(L.tidy(s, at(13 + 367)), false);
+});
+test('the achievements', () => {
+  const s = person(); eat(s, 1, 13, 0, off(.01, .05)); assert.deepEqual(L.feats(s), { sight: true, bionic: false, protein: false, back: false });
+  for (let d = 2; d <= 7; d++) eat(s, d, 13, 0, off(.3, .05)); assert.equal(L.feats(s).protein, true); eat(s, 15, 13, 0, off(.1)); assert.equal(L.feats(s).back, true);
 });
 test('luck is the same on both devices, and rare', () => {
   const n = { 1: 0, 2: 0, 5: 0 }; for (let i = 0; i < 20000; i++) n[L.luckOf(`m${i.toString(36)}-x`)]++;

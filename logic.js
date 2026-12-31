@@ -1,5 +1,7 @@
 // Meals, walks, the usual day and what they add up to, without any screen code.
+if (typeof module !== 'undefined') require('./game.js');
 (function (root) {
+  const Game = root.Game;
   const MINUTE = 60e3, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
   // A plate holds about this much, however many foods are on it
   const PLATE = 500, SIZES = { small: .7, normal: 1, big: 1.4 };
@@ -23,11 +25,12 @@
   // ---- Items ----
   // Everything is an item with an id, a kind and the time of its last change: meal, walk, food, and "me" for the person.
   // New kinds and fields go on the items, never beside the list, so an old and a new version stay in step.
-  const freshState = () => ({ v: 1, items: [] });
+  // `game` holds the streak's freezes and the wardrobe, see game.js. What the guesses paid follows from the meals.
+  const freshState = () => ({ v: 1, items: [], game: Game.fresh() });
   function revive(text) {
     try {
       const s = JSON.parse(text);
-      return s && Array.isArray(s.items) ? { v: 1, items: s.items.filter((x) => x && typeof x.id === 'string').sort(byId) } : freshState();
+      return s && Array.isArray(s.items) ? { v: 1, items: s.items.filter((x) => x && typeof x.id === 'string').sort(byId), game: Game.revive(s.game) } : freshState();
     } catch { return freshState(); }
   }
   const byId = (a, b) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
@@ -44,8 +47,13 @@
   }
   /** A mark stays behind, so the other device removes it too. */
   function scrub(s, now, id) { if (find(s, id)) put(s, now, { id, gone: true }); }
-  /** Forgets marks after 30 days, and meals and walks after a year. */
+  /** Forgets marks after 30 days, and meals and walks after a year. What those meals paid and taught the eye stays in the "bank". */
   function tidy(s, now) {
+    const old = s.items.filter((x) => x.kind === 'meal' && !x.gone && x.ate <= now - 365 * DAY);
+    if (old.length) {
+      const e = eye(s), had = find(s, 'bank'), paid = old.reduce((n, m) => n + (e.of.get(m.id)?.pay || 0), 0), last = old.reduce((a, m) => (m.ate > a.ate ? m : a));
+      put(s, now, { id: 'bank', kind: 'bank', upto: Math.max(last.ate, had?.upto || 0), sum: (had?.sum || 0) + paid, foods: [...new Set([...(had?.foods || []), ...old.flatMap((m) => e.of.get(m.id)?.fresh || [])])].sort(), stage: e.of.get(last.id)?.stage ?? had?.stage ?? 0 });
+    }
     const kept = s.items.filter((x) => (x.gone ? x.at > now - 30 * DAY : !x.ate || x.ate > now - 365 * DAY));
     const changed = kept.length !== s.items.length; s.items = kept; return changed;
   }
@@ -144,9 +152,11 @@
     const q = free[0] || { name: 'Extra', time: null, share: 10 };
     return { name: q.name, time: q.time, kcal: Math.round(kcal * q.share / 100), p: Math.round(goal * q.share / 100) };
   }
-  function addMeal(s, now, { grams, parts, size = 'normal', ate = now }) {
+  /** [guess] is what the person said before the reading: kcal and p in grams. Without one, foods the eye knows count by themselves. */
+  function addMeal(s, now, { grams, parts, size = 'normal', ate = now, guess = null, weighed = false }) {
     if (!parts.length) return null;
-    return put(s, now, { id: newId(now), kind: 'meal', ate, grams, size, parts, plan: planFor(s, ate) });
+    const x = content({ grams, parts, size }), said = guess ? { kcal: guess.kcal, p: guess.p, was: { kcal: x.kcal, p: x.p } } : knows(s, parts) ? { known: true } : null;
+    return put(s, now, { id: newId(now), kind: 'meal', ate, grams, size, parts, plan: planFor(s, ate), guess: said, ...(weighed && { weighed: true }) });
   }
   /** Changes the size, the parts or the time. Only a new time looks for another usual meal. */
   function changeMeal(s, now, id, next) {
@@ -155,7 +165,10 @@
     return put(s, now, { ...m, ...next, ...(next.ate && next.ate !== m.ate && { plan: planFor(s, next.ate, id) }) });
   }
   /** The same meal once more. */
-  const again = (s, now, id, ate = now) => { const m = find(s, id); return m ? addMeal(s, now, { ...structuredClone({ grams: m.grams, parts: m.parts }), size: m.size, ate }) : null; };
+  const again = (s, now, id, ate = now, guess = null) => { const m = find(s, id); return m ? addMeal(s, now, { ...structuredClone({ grams: m.grams, parts: m.parts }), size: m.size, ate, guess }) : null; };
+  /** A usual meal that was left out. It fills its place without a plate, so nobody has to eat for the streak. */
+  const skip = (s, now, name, ate = now) => put(s, now, { id: `none-${dayKey(ate)}-${name}`, kind: 'none', ate, name });
+  const skipped = (s, day) => onDay(s, 'none', day).map((x) => x.name);
   /** Meals to repeat with one tap, best first: often eaten, and at this time of day. */
   function usualMeals(s, now, most = 6) {
     const groups = new Map();
@@ -182,8 +195,88 @@
   /** What a score is called in the lab. */
   const verdict = (total) => root.Powers.VERDICTS[LEVELS.findIndex((n) => total >= n)];
 
-  // ---- The pay ----
-  // The lab pays in eyeballs, and only for usual meals, so eating more often earns nothing. An extra costs nothing either.
+  // ---- The eye ----
+  // The person guesses first, then the eye shows its reading. Pay, combo and streak depend on the guess alone, never on what was eaten.
+  const PAY = [[.10, 5], [.20, 3], [.35, 1]], HIT = .2, FOCUS = 5, SCALE = 10, LEARNED = 10, LESSON = 50, KNOWN = 3, PLATES = 30, FIRST = 5;
+  const STAGES = [['Prototype', 0], ['Lab trial', 60], ['Human trial', 70], ['Approved', 80], ['Commercial implant', 85]];
+  // Below these amounts a miss of a few grams says nothing, so it is measured against them
+  const FLOOR = { kcal: 50, p: 10 }, miss = (said, was, floor) => Math.min(1, Math.abs(said - was) / Math.max(was, floor));
+  const wage = (off) => (PAY.find(([k]) => off <= k + 1e-9) || [0, 0])[1];
+  let seen = null, seenItems = null;
+  /**
+   * Everything the guesses add up to, worked out from the meals in the order they were eaten:
+   * `of` per meal { pay, times, off, kcalOff, pOff, hit, fresh, stage }, `sum` all pay, `run` guesses in a row within 20%, `bad` misses in a row,
+   * `accuracy` over the last 30 plates or null, `stage` 0 to 4, `known` the calibrated foods, `streaks` how far the others are.
+   */
+  function eye(s) {
+    if (seen && seenItems === s.items) return seen;
+    const bank = find(s, 'bank'), upto = bank?.upto || 0, list = all(s, 'meal').filter((m) => m.ate > upto).sort((a, b) => a.ate - b.ate || byId(a, b)), old = oldPay(s, list.filter((m) => m.guess === undefined));
+    const e = { of: old.of, sum: old.sum + (bank?.sum || 0), run: 0, bad: 0, accuracy: null, stage: bank?.stage || 0, known: new Set(bank?.foods || []), streaks: new Map(), plates: 0, checks: [], calibrated: false }, last = [];
+    const usual = regulars(s, list);
+    for (const m of list) {
+      const g = m.guess, row = { pay: m.weighed ? SCALE : 0, times: 1, fresh: [], stage: e.stage }; if (g === undefined) continue; e.of.set(m.id, row);
+      if (g?.known) row.pay += KNOWN;
+      if (g?.was) {
+        row.kcalOff = miss(g.kcal, g.was.kcal, FLOOR.kcal); row.pOff = miss(g.p, g.was.p, FLOOR.p); row.off = (row.kcalOff + row.pOff) / 2; row.hit = row.off <= HIT + 1e-9;
+        e.run = row.hit ? e.run + 1 : 0; e.bad = row.hit ? 0 : e.bad + 1; row.times = clamp(e.run, 1, FOCUS); row.pay += (wage(row.kcalOff) + wage(row.pOff)) * row.times;
+        // A crumb on the plate says nothing about the food
+        for (const p of m.parts) if (p.share >= 10 && !e.known.has(p.food)) { const n = row.hit ? (e.streaks.get(p.food) || 0) + 1 : 0; e.streaks.set(p.food, n); if (n >= LEARNED) { e.known.add(p.food); e.streaks.delete(p.food); row.fresh.push(p.food); row.pay += LESSON; } }
+        e.plates++; last.push(row.off); if (last.length > PLATES) last.shift(); e.accuracy = 100 * (1 - last.reduce((a, b) => a + b, 0) / last.length); e.checks.push([dayKey(m.ate), row]);
+        // One stage at a time in both directions
+        if (last.length >= FIRST) { const next = e.stage + 1; if (e.accuracy < STAGES[e.stage][1]) { e.stage--; row.moved = -1; } else if (STAGES[next] && e.accuracy >= STAGES[next][1] && (next < 4 || learned(usual, e.known))) { e.stage = next; row.moved = 1; } }
+      }
+      row.stage = e.stage; e.sum += row.pay;
+    }
+    seen = e; seenItems = s.items; return e;
+  }
+  /** The foods that count as usual: the short list, or whatever was on three plates while nobody made one. */
+  function regulars(s, list = all(s, 'meal')) {
+    const chosen = usualFoods(s).map((f) => f.id); if (chosen.length) return chosen;
+    const n = new Map(); for (const m of list) for (const p of m.parts) n.set(p.food, (n.get(p.food) || 0) + 1); return [...n].filter(([, k]) => k >= 3).map(([id]) => id);
+  }
+  const learned = (usual, known) => usual.length > 0 && usual.every((id) => known.has(id));
+  /** Does the eye know every food on this plate? Then one tap is enough. */
+  const knows = (s, parts) => { const { known } = eye(s); return parts.length > 0 && parts.every((p) => known.has(p.food)); };
+  /** What a guess is called, by its accuracy in percent. */
+  const sharp = (n) => (n >= 98 ? '20/20' : n >= 90 ? 'Sharp' : n >= 80 ? 'In focus' : n >= 65 ? 'Blurry' : 'Blind spot');
+  /** How full each day is for the streak: every usual meal guessed, known, or left out. On the market, one check a week is enough. */
+  function daily(s) {
+    const e = eye(s), days = new Map(), names = (me(s)?.slots || []).map((q) => q.name); let first = '';
+    const at = (day) => { if (!days.has(day)) days.set(day, { done: new Map(), any: 0, extra: [] }); return days.get(day); };
+    for (const m of all(s, 'meal')) {
+      const day = dayKey(m.ate), g = m.guess; if (g === null) continue; if (!first || day < first) first = day;
+      const v = g === undefined ? .5 : g.known ? 1 : 1 - (e.of.get(m.id)?.off ?? 0), d = at(day); if (m.plan && names.includes(m.plan.name)) d.done.set(m.plan.name, Math.max(v, d.done.get(m.plan.name) || 0)); else d.extra.push(v); d.any++;
+    }
+    for (const x of all(s, 'none')) { const d = at(dayKey(x.ate)); if (names.includes(x.name)) d.done.set(x.name, 1); }
+    return {
+      first,
+      of(day) {
+        const d = days.get(day), free = onMarket(e, day), sum = d ? [...d.done.values()].reduce((a, b) => a + b, 0) : 0;
+        if (!names.length) return { v: d?.any ? d.extra.reduce((a, b) => a + b, 0) / d.extra.length : free ? 1 : 0, met: free || !!d?.any };
+        return { v: free && !d ? 1 : sum / names.length, met: free || (!!d && d.any + d.done.size > 0 && d.done.size >= names.length) };
+      },
+    };
+  }
+  function onMarket(e, day) { for (let i = e.checks.length - 1; i >= 0; i--) if (e.checks[i][0] <= day) return e.checks[i][1].stage === 4 && Game.daysBetween(e.checks[i][0], day) < 7; return false; }
+  /** What the achievements ask for. */
+  function feats(s) {
+    const e = eye(s), days = new Map(); let sight = false, week = 0, best = 0, was = '', back = false; const mealDays = [...new Set(all(s, 'meal').map((m) => dayKey(m.ate)))].sort();
+    for (const [day, row] of e.checks) { if (row.kcalOff <= .02 + 1e-9) sight = true; days.set(day, (days.get(day) ?? true) && row.pOff <= .1 + 1e-9); }
+    for (const [day, good] of days) { week = good ? (was && Game.daysBetween(was, day) === 1 ? week : 0) + 1 : 0; best = Math.max(best, week); was = good ? day : ''; }
+    mealDays.forEach((day, i) => { if (i && Game.daysBetween(mealDays[i - 1], day) > 7 && e.checks.find(([d]) => d === day)?.[1].hit) back = true; });
+    return { sight, bionic: e.known.size >= 10, protein: best >= 7, back };
+  }
+  /** More of a plate shows with every stage of the eye. */
+  function sees(meal, stage) {
+    const x = content(meal), top = meal.parts.map((p) => [p.name, p.share * p.kcal]).sort((a, b) => b[1] - a[1])[0], all = meal.parts.reduce((n, p) => n + p.share * p.kcal, 0), out = [];
+    if (stage >= 1) out.push(`${Math.round(x.c)} g carbs, ${Math.round(x.f)} g fat`);
+    if (stage >= 2 && meal.parts.length > 1 && all) out.push(`${Math.round(top[1] / all * 100)}% of it is ${top[0].toLowerCase()}`);
+    if (stage >= 3 && x.kcal) out.push(`${Math.round(x.p * 4 / x.kcal * 100)}% protein`);
+    return out;
+  }
+
+  // ---- The pay from before the guesses ----
+  // Meals from an older version have no guess. They keep the eyeballs they earned, one nutrient each.
   const RUN = 5, FULL = 10, LUCK = [[1 / 40, 5], [1 / 40 + 1 / 8, 2]];
   /** Drawn from the id, so both devices see the same luck. */
   function luckOf(id) {
@@ -191,24 +284,20 @@
     h = Math.imul(h ^ (h >>> 15), 2246822507); const u = ((h ^ (h >>> 13)) >>> 0) / 2 ** 32; return (LUCK.find(([k]) => u < k) || [0, 1])[1];
   }
   const dayNumber = (at) => { const d = new Date(at); return Math.round(Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()) / DAY); };
-  /** What every meal earned: 1 to 5 eyes for its score, times the usual meals in a row (up to 5), times luck. The last usual meal of a day adds [FULL].
-      Nothing is stored. It follows from the meals, so an undo or a change on the other device is always right. */
-  function pay(s, now) {
+  /** 1 to 5 for a meal's score, times the usual meals in a row (up to 5), times luck. The last usual meal of a day adds [FULL]. */
+  function oldPay(s, list) {
     const slots = (me(s)?.slots || []).map((q) => q.name), of = new Map(), days = new Map(); let sum = 0, run = 0, last = null;
-    for (const m of all(s, 'meal').filter((x) => x.plan && slots.includes(x.plan.name)).map((x) => [dayNumber(x.ate) * slots.length + slots.indexOf(x.plan.name), x]).sort((a, b) => a[0] - b[0] || byId(a[1], b[1]))) {
+    for (const m of list.filter((x) => x.plan && slots.includes(x.plan.name)).map((x) => [dayNumber(x.ate) * slots.length + slots.indexOf(x.plan.name), x]).sort((a, b) => a[0] - b[0] || byId(a[1], b[1]))) {
       const [place, x] = m; if (place === last) continue;
       run = last != null && place === last + 1 ? run + 1 : 1; last = place;
       const day = dayNumber(x.ate), n = (days.get(day) || 0) + 1, got = score(x), times = Math.min(RUN, run), luck = luckOf(x.id), full = n === slots.length && n > 1; days.set(day, n);
-      const eyes = Math.max(1, Math.round((got ? got.total : 60) / 20)) * times * luck + (full ? FULL : 0); of.set(x.id, { eyes, run, times, luck, full }); sum += eyes;
+      const eyes = Math.max(1, Math.round((got ? got.total : 60) / 20)) * times * luck + (full ? FULL : 0); of.set(x.id, { pay: eyes, times, luck, full, fresh: [], stage: 0 }); sum += eyes;
     }
-    // One usual meal that went by without a word ends the row
-    const x = today(s, now), missed = x.slots.reduce((k, q, i) => (q.state === 'missed' ? i : k), -1), first = dayNumber(now) * slots.length;
-    if (last == null || last < first - 1 || (missed >= 0 && first + missed > last)) run = 0;
-    return { of, sum, run };
+    return { of, sum };
   }
   /** How well a day went, out of 100: the scores of its usual meals, where a missed one counts 0. Null without a meal. */
   function dayScore(s, day, now) {
-    const slots = me(s)?.slots || [], names = new Set(), got = [];
+    const left = skipped(s, day), slots = (me(s)?.slots || []).filter((q) => !left.includes(q.name)), names = new Set(), got = [];
     for (const m of meals(s, day)) if (m.plan && m.plan.time != null && !names.has(m.plan.name)) { names.add(m.plan.name); got.push(score(m)?.total ?? 100); }
     const open = day === dayKey(now) ? slots.filter((q) => !names.has(q.name) && minuteOf(now) > q.time + REACH).length : slots.filter((q) => !names.has(q.name)).length;
     if (!meals(s, day).length || !(got.length + open)) return null;
@@ -231,9 +320,9 @@
     for (const m of eaten) { const x = content(m); for (const k in sum) sum[k] += x[k]; }
     const steps = onDay(s, 'walk', day).reduce((n, w) => { const x = walked(s, w.min); return { steps: n.steps + x.steps, kcal: n.kcal + x.kcal }; }, { steps: 0, kcal: 0 });
     const keep = maintenance(s, now), goal = proteinGoal(s), target = keep && keep + steps.kcal;
-    const slots = (me(s)?.slots || []).map((q) => {
+    const left = skipped(s, day), slots = (me(s)?.slots || []).map((q) => {
       const meal = eaten.find((m) => m.plan && m.plan.name === q.name);
-      return { ...q, meal: meal ? meal.id : null, state: meal ? 'eaten' : minute < q.time - 45 ? 'later' : minute <= q.time + REACH ? 'due' : 'missed' };
+      return { ...q, meal: meal ? meal.id : null, state: meal ? 'eaten' : left.includes(q.name) ? 'none' : minute < q.time - 45 ? 'later' : minute <= q.time + REACH ? 'due' : 'missed' };
     });
     // The day is judged once no usual meal is left to come. Before that, being under says nothing.
     const over = !!target && (!slots.some((q) => q.state === 'due' || q.state === 'later') || sum.kcal > target * (1 + BAND));
@@ -263,24 +352,24 @@
   function merge(a, b) {
     const items = new Map(a.items.map((x) => [x.id, x]));
     for (const x of b.items) items.set(x.id, items.has(x.id) ? newer(items.get(x.id), x) : x);
-    return structuredClone({ v: 1, items: [...items.values()].sort(byId) });
+    return structuredClone({ v: 1, items: [...items.values()].sort(byId), game: Game.merge(a.game, b.game) });
   }
   /** What the other device still misses after its message, or null. Items it did not send count only when it sent [all]. */
   function missing(merged, theirs, all) {
     const known = new Map(theirs.items.map((x) => [x.id, x]));
     const items = merged.items.filter((x) => (known.has(x.id) ? !same(x, known.get(x.id)) : all));
-    return items.length ? { v: 1, items } : null;
+    return items.length || !Game.agrees(merged.game, theirs.game) ? { v: 1, items, game: merged.game } : null;
   }
 
   /** What the bubble and the reminders need while no page is running. They compare [day] with the date, so a new day starts at zero. */
   function brief(s, now = Date.now()) {
     const { p, goal, slots } = today(s, now);
-    return { day: dayKey(now), protein: Math.round(p), goal: goal && Math.round(goal), slots: slots.map((q) => ({ name: q.name, time: q.time, eaten: !!q.meal })) };
+    return { day: dayKey(now), protein: Math.round(p), goal: goal && Math.round(goal), slots: slots.map((q) => ({ name: q.name, time: q.time, eaten: !!q.meal || q.state === 'none' })) };
   }
 
   root.Logic = {
     SLOTS, SIZES, ACTIVITY, REACH, dayKey, minuteOf, clock, freshState, revive, find, all, put, scrub, tidy, me, setMe, maintenance, proteinGoal,
-    foods, setFood, addFood, usualFoods, whole, plate, withFood, without, pull, content, meals, planFor, addMeal, changeMeal, again, usualMeals, score, verdict, pay, luckOf, dayScore, chart, addWalk, walked,
+    foods, setFood, addFood, usualFoods, whole, plate, withFood, without, pull, content, meals, planFor, addMeal, changeMeal, again, usualMeals, skip, skipped, score, verdict, STAGES, PAY, SCALE, LESSON, LEARNED, FOCUS, regulars, eye, knows, sharp, daily, feats, sees, luckOf, dayScore, chart, addWalk, walked,
     today, balance, undoOf, undo, same, merge, missing, brief,
   };
 })(globalThis);
