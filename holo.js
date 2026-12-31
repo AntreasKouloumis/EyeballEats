@@ -68,7 +68,7 @@
   // ---- The page, measured ----
   // Every element here lies on a pane of its own
   const PANES = [
-    ['day', '#app > header', { r: 16, tilt: 2.5 }], ['day', '#day .row', { r: 13, tilt: 7, row: true }], ['day', '#said', { r: 13, tilt: 2, field: true }], ['day', '#empty', { r: 13, tilt: 9, key: true }], ['day', '#talk', { r: 15, tilt: 4, key: true, main: true }],
+    ['day', '#app > #under', { r: 16, tilt: 2.5 }], ['day', '#day .row', { r: 13, tilt: 7, row: true }], ['day', '#said', { r: 13, tilt: 2, field: true }], ['day', '#empty', { r: 13, tilt: 9, key: true }], ['day', '#talk', { r: 15, tilt: 4, key: true, main: true }],
     ['table', '#size', { r: 12, tilt: 2 }], ['table', '#seek', { r: 12, tilt: 2, field: true }], ['table', '#quads section', { r: 13, tilt: 5 }], ['table', '#mealGone', { r: 14, tilt: 8, key: true }], ['table', '#eat', { r: 14, tilt: 4, key: true, main: true }],
     ['day', '#peek', { r: 14, tilt: 7, row: true, key: true }], ['chart', '#sheet', { r: 20, tilt: 3, board: true }], ['book', '#bookShut', { r: 14, tilt: 4, key: true }], ['day', '#bookOpen', { r: 12, tilt: 5, row: true, key: true }], ['chart', '#dayCard', { r: 15, tilt: 2 }], ['chart', '#older', { r: 14, tilt: 6, key: true }], ['chart', '#newer', { r: 14, tilt: 6, key: true }],
     ['corners', '#corners button', { r: 24, tilt: 5 }], ['first', '#firstBack', { r: 14, tilt: 8, key: true }], ['first', '#firstNext', { r: 14, tilt: 4, key: true, main: true }],

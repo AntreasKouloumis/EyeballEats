@@ -103,8 +103,11 @@
   }
 
   const nice = (n) => Math.round(n).toLocaleString('en-US');
+  /** The currency as an object, for the top bar. */
+  function currency(D) { const { M } = D; D.ball([0, 0, 0], .96, M.shiny('#f4efe2')); D.pair((s) => { D.ball([0, 0, s * .5], [.6, .6, .5], M.lit('#6fd23a', .3)); D.ball([0, 0, s * .84], [.3, .3, .18], M.shiny('#0a1206')); D.ball([-.2, .24, s * .98], .1, M.light('#ffffff', 1.6)); }); }
   root.Hero = {
-    name: 'The Mad Scientist', color: '#3fc9c0', ink: '#04211f', night: '#0c150e', low: '#1d5a3a', coin: 'nutrients', goal: 'guess every usual meal.', view: { at: [0, .06], zoom: .86 }, small: { zoom: .92 },
+    money: currency,
+    name: 'The Mad Scientist', color: '#3fc9c0', ink: '#04211f', night: '#0c150e', low: '#1d5a3a', coin: 'nutrients', goal: 'guess every usual meal.', view: { at: [0, .06], zoom: .86 }, small: { zoom: 1.9, at: [.04, .66] },
     slots: [{ id: 'iris', name: 'Irises', view: { at: [.17, .74], zoom: 3.4 } }, { id: 'coat', name: 'Lab coats', view: { at: [0, -.12], zoom: 1.05 } }, { id: 'hair', name: 'Hair', view: { at: [0, .92], zoom: 1.55 } }, { id: 'gadget', name: 'Gadgets', view: { at: [.25, .3], zoom: 1.25 } }],
     items, badges, earned: (s) => L.eye(s).sum, daily: (s) => L.daily(s), figure, freeze: { name: 'Blink', a: 'a', price: 150, how: 'The eye closes for a day.' },
     heat: { name: 'Retina Scan', colors: ['#123f3c', '#1b7a73', '#2fb3aa', '#6ff5ea'], miss: '#1c0d0d' },

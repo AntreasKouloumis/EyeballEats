@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- The app can live in the VitaGrade hub, which holds the bubbles or tabs of all VitaGrade apps in one. While the hub is on, the app's own bubble or tab stays away.
+- On Windows the page opens inside the hub's window while the hub is on, so there is no second window to fold.
+- The Android app asks for notifications and the bubble after every install. It no longer skips the question when a backup restores the old answer, or when the hub opens it first.
+- The sheet has the same size and runs on behind the navigation bar in all eight apps.
+- The top bar is the same in all eight apps: the eye with what you own on the left, the menu and your character on the right. The protein and the calories are below it, and the jar shows the nutrients of today.
 - You guess calories and protein first, then the eye shows its reading. The closer the guess, the more it pays.
 - Your accuracy decides the stage of your invention, from Prototype to Commercial implant.
 - Foods calibrate after ten good guesses in a row and then need only one tap. A kitchen scale pays extra.

@@ -116,6 +116,10 @@ Choose **Pair a phone** in the settings on the PC, under **Phone app**. Then cho
 
 `node --test` runs the tests. `Source/EyeballEats.py` draws the icon in Blender.
 
+## In the hub
+
+[VitaGrade](https://github.com/AntreasKouloumis/VitaGrade) puts the bubbles or tabs of all its apps into one. While it is on, EyeballEats's own bubble or tab stays away and opens from the hub instead. On Windows its page then opens inside the hub's window. Hold it there to talk, the same as on the bubble. Turn the hub off and it comes back.
+
 ## License
 
 MIT. Made by [Antreas Kouloumis](https://www.antreaskouloumis.com).

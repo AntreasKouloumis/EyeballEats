@@ -72,7 +72,7 @@
   const irises = (m, n) => Array.from({ length: n }, (_, i) => { let k = (i + .5) / n * 100; return WHICH.indexOf((m.parts.find((p) => (k -= p.share) <= 0) || m.parts[0]).quad); });
   function drawJar() {
     const x = L.eye(state), list = L.meals(state, L.dayKey(now())).flatMap((m) => { const got = x.of.get(m.id); return got?.pay ? irises(m, Math.min(60, got.pay)) : []; });
-    $('jar').querySelector('b').textContent = Game.short(Math.max(0, purse() - owed)); Holo.jar(list.slice(0, Math.max(0, list.length - owed)));
+    $('points').textContent = Game.short(Math.max(0, purse() - owed)); $('jar').querySelector('b').textContent = Game.short(Math.max(0, list.length - owed)); Holo.jar(list.slice(0, Math.max(0, list.length - owed)));
     $('runTag').replaceChildren(...(x.run ? [make('b', '', `×${Math.min(L.FOCUS, x.run + 1)}`), ' next guess'] : [x.accuracy == null ? L.STAGES[x.stage][0] : `${L.STAGES[x.stage][0]}, ${Math.round(x.accuracy)}%`])); Kitchen.draw(); return x;
   }
   $('jar').onclick = () => { Holo.poke(); buzz(15); for (let i = 0; i < 4; i++) setTimeout(() => Sound.clink(i * 3), i * 45); };
@@ -298,7 +298,7 @@
   let sure = 0;
   function drawPhone() {
     $('bubbleRow').children[0].textContent = onPc ? 'Tab on the screen' : 'Bubble';
-    if (onPc) document.body.classList.toggle('barred', !phone.big());
+    if (onPc) document.body.classList.toggle('barred', !phone.bare());
     else if ($('settings').open && was) { $('bubble').checked = was.bubble = phone.bubble(); $('nags').checked = was.nags = phone.nags(); }
     clearTimeout(sure); sure = 0;
     const link = phone.link() && JSON.parse(phone.link()), on = onPc ? linkOn : JSON.parse(phone.status()).on;
