@@ -80,6 +80,7 @@ open class MainActivity : Activity() {
         BubbleService.refresh()
         Nags.clear(this)
         Nags.schedule(this)
+        web.resumeTimers()
         web.onResume()
     }
 
@@ -347,6 +348,9 @@ open class MainActivity : Activity() {
 
         /** The link changed, so the settings' words do too. */
         fun redrawAll() = screens.forEach { it.redraw() }
+
+        /** Nobody looks, so the clocks of all pages stop until a screen or the link needs them. */
+        fun restAll() { if (Store.screens == 0) screens.firstOrNull()?.web?.pauseTimers() }
     }
 }
 
