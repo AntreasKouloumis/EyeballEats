@@ -139,12 +139,13 @@ test('changes made offline on both sides merge without doubles, and then the lin
     // Every kind of item changes while the two cannot hear each other
     L.setMe(pc.state, t + 10, { weight: 75, height: 180, born: 1990 }); L.addMeal(pc.state, t + 20, rice); L.changeMeal(pc.state, t + 30, shared.id, { size: 'big' });
     L.changeMeal(phone.state, t + 40, shared.id, { size: 'small' }); L.scrub(phone.state, t + 50, gone.id); L.addWalk(phone.state, t + 60, 30); L.addFood(phone.state, t + 70, { name: 'trahana' }); L.setFood(phone.state, t + 80, 'eggs', { usual: true });
-    const back = {}, start = (role) => { back[role] = device(role, link, net, role === 'pc' ? pc.state : phone.state); };
+    const before = net.seen.length, back = {}, start = (role) => { back[role] = device(role, link, net, role === 'pc' ? pc.state : phone.state); };
     start(first); await wait(40); start(first === 'pc' ? 'phone' : 'pc');
     await until(() => back.pc.on && back.phone.on && L.same(back.pc.state, back.phone.state));
     const s = back.pc.state; assert.equal(L.all(s, 'meal').length, 2); assert.equal(L.find(s, shared.id).size, 'small'); assert.equal(L.find(s, gone.id), undefined);
     assert.equal(L.all(s, 'walk').length, 1); assert.equal(L.me(s).weight, 75); assert.deepEqual(L.usualFoods(s).map((f) => f.name).sort(), ['Eggs', 'trahana']);
-    const count = net.seen.length; await wait(120); assert.equal(net.seen.length, count, 'nothing is sent again');
+    // Each side sends all it has and then what the other lacks. Those last two can still be on their way when both are equal already.
+    await until(() => net.seen.length >= before + 4); await wait(120); assert.equal(net.seen.length, before + 4, 'nothing is sent again');
     back.pc.sync.stop(); back.phone.sync.stop();
   }
 });
