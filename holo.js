@@ -73,7 +73,7 @@
     ['day', '#peek', { r: 14, tilt: 7, row: true, key: true }], ['chart', '#sheet', { r: 20, tilt: 3, board: true }], ['book', '#bookShut', { r: 14, tilt: 4, key: true }], ['day', '#bookOpen', { r: 12, tilt: 5, row: true, key: true }], ['chart', '#dayCard', { r: 15, tilt: 2 }], ['chart', '#older', { r: 14, tilt: 6, key: true }], ['chart', '#newer', { r: 14, tilt: 6, key: true }],
     ['corners', '#corners button', { r: 24, tilt: 5 }], ['first', '#firstBack', { r: 14, tilt: 8, key: true }], ['first', '#firstNext', { r: 14, tilt: 4, key: true, main: true }],
   ];
-  const list = $('day'), shown = { day: () => !$('app').inert, table: () => !$('table').hidden, corners: () => !$('corners').hidden, first: () => !$('first').hidden, chart: () => !$('chart').hidden, book: () => !$('book').hidden }, enter = { chart: { v: 0 }, book: { v: 0 }, day: { v: 0 }, table: { v: 0 }, corners: { v: 0 }, first: { v: 0 } };
+  const list = $('day'), shown = { day: () => !$('app').inert && $('first').hidden, table: () => !$('table').hidden, corners: () => !$('corners').hidden, first: () => !$('first').hidden, chart: () => !$('chart').hidden, book: () => !$('book').hidden }, enter = { chart: { v: 0 }, book: { v: 0 }, day: { v: 0 }, table: { v: 0 }, corners: { v: 0 }, first: { v: 0 } };
   let panes = new Map(), home = null, frame3 = null, dirty = true, scroll = 0, pull = 0;
   function measure() {
     dirty = false; W2 = innerWidth / 2; H2 = innerHeight / 2; const kept = new Map();

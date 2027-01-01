@@ -183,8 +183,10 @@
     const box = $('first').querySelector('.step'), [form, title] = STEPS[at]; box.replaceChildren(make('h2', '', title)); box.scrollTop = 0; keepStep = Forms[form](box, draft);
     $('firstBack').textContent = at ? 'Back' : 'Later'; $('firstNext').textContent = at === STEPS.length - 1 ? 'Start' : 'Next';
   }
-  function openFirst() { draft = structuredClone(state); at = 0; $('first').hidden = false; $('app').inert = true; drawStep(); }
-  function endFirst() { $('first').hidden = true; $('app').inert = false; draft = keepStep = null; drawAll(); }
+  /** The top bar stays in reach while the questions are open, everything below it waits. */
+  function wait(on) { document.body.classList.toggle('starting', on); for (const el of $('app').children) if (el.id !== 'topBar') el.inert = on; }
+  function openFirst() { draft = structuredClone(state); at = 0; $('first').hidden = false; wait(true); drawStep(); }
+  function endFirst() { $('first').hidden = true; wait(false); draft = keepStep = null; drawAll(); }
   $('firstNext').onclick = () => {
     keepStep(draft, now()); if (at < STEPS.length - 1) { at++; Sound.thump(); drawStep(); return; }
     if (!L.me(draft)) L.setMe(draft, now(), {});

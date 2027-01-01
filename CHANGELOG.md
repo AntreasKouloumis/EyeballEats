@@ -6,11 +6,12 @@
 - On Windows the page opens inside the hub's window while the hub is on, so there is no second window to fold.
 - The Android app asks for notifications and the bubble after every install. It no longer skips the question when a backup restores the old answer, or when the hub opens it first.
 - The sheet has the same size and runs on behind the navigation bar in all eight apps.
-- The top bar is the same in all eight apps: the eye with what you own on the left, the menu and your character on the right. The protein and the calories are below it, and the jar shows the nutrients of today.
+- The top bar is the same in all eight apps: a golden coin with a flame, for calories, with what you own on the left, the menu and your character on the right. The protein and the calories are below it, and the jar shows the nutrients of today. The bar stays in view and in reach while the first questions are open.
 - You guess calories and protein first, then the eye shows its reading. The closer the guess, the more it pays.
 - Your accuracy decides the stage of your invention, from Prototype to Commercial implant.
 - Foods calibrate after ten good guesses in a row and then need only one tap. A kitchen scale pays extra.
 - Nutrients take the place of eyeballs. The ones you had are kept, one for one.
+- The Mad Scientist is a new figure, sculpted in code like the heroes of a strategy game: big head, thick hands and painted shading. Wild hair, a big grin and the cybernetic eye.
 - The Mad Scientist wears your eye and has a wardrobe with 24 irises, coats, hairstyles and gadgets.
 - A streak with rewards at 10, 100, 365 and 1,000 days, Blinks that cover a missed one, a year on the Retina Scan, and four achievements.
 
